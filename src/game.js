@@ -6,10 +6,11 @@ import { initAudio, sfx, setVolume, toggleMute, setMusic } from './audio.js';
 import { net, send, sendTo, leave, createRoom, joinRoom } from './net.js';
 import { initMenu } from './menu.js';
 import { defaults, actionOf, label } from './keys.js';
+import { touch, coarse, initTouch, setTouch, resetTouch, fullscreen } from './touch.js';
 
 const $ = id => document.getElementById(id), V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const rnd = (a, b) => a + Math.random() * (b - a), clamp = THREE.MathUtils.clamp, UP = V(0, 1, 0), r2 = v => Math.round(v * 100) / 100;
-const cfg = Object.assign({ sens: 1, vol: 0.6, music: true, fov: 68, high: true, invert: false, name: '', coat: 0xffc23d, hat: 0xe23b35, map: 0, diff: 1, best: {} }, (() => { try { return JSON.parse(localStorage.getItem('snow_cfg')); } catch { return null; } })());
+const cfg = Object.assign({ sens: 1, vol: 0.6, music: true, fov: 68, high: !coarse, invert: false, name: '', coat: 0xffc23d, hat: 0xe23b35, map: 0, diff: 1, best: {} }, (() => { try { return JSON.parse(localStorage.getItem('snow_cfg')); } catch { return null; } })());
 cfg.map = MAPS[cfg.map] ? cfg.map : 0; cfg.binds = { ...defaults(), ...cfg.binds };
 const save = () => { try { localStorage.setItem('snow_cfg', JSON.stringify(cfg)); } catch { /* хранилище недоступно */ } };
 
@@ -161,11 +162,12 @@ function hud(dt) {
   }
   if (net.on) { const T = table(), k = JSON.stringify(T); if (k !== sbKey) { sbKey = k; $('sb').replaceChildren(...T.map(p => { const d = document.createElement('div'), n = document.createElement('span'), v = document.createElement('b'); d.className = (p.me ? 'me' : '') + (p.alive ? '' : ' down'); n.textContent = p.name; v.textContent = p.n.toLocaleString('ru'); d.append(n, v); return d; })); } } $('sb').hidden = !net.on;
   $('cdDash').style.transform = `scaleX(${1 - P.dashCd / 0.8})`; $('cdParry').style.transform = `scaleX(${1 - P.parryCd / 0.75})`;
+  if (touch.on) { aimed = !!assist(); $('tDash').style.setProperty('--cd', P.dashCd / 0.8); $('tParry').style.setProperty('--cd', P.parryCd / 0.75); } else aimed = false; $('cross').classList.toggle('lock', aimed);
   $('charge').setAttribute('stroke-dasharray', `${P.charge > 0 ? clamp(P.charge / 0.7, 0, 1) * 100 : 0} 100`); $('cross').style.opacity = P.alive ? 1 : 0;
   hitT -= dt; $('hit').style.opacity = hitT > 0 ? 1 : 0; frost = Math.max(P.hp <= 1 && P.alive && mode === 'play' ? 0.45 : 0, frost - dt * 1.3); $('frost').style.opacity = frost; $('slow').style.opacity = slowmo > 0 ? 0.55 : 0;
   if (msgT > 0 && (msgT -= dt) <= 0) $('msg').style.opacity = 0;
   const boss = enemies.find(e => e.type === 'boss'); $('boss').hidden = !boss; if (boss) $('boss').firstChild.style.transform = `scaleX(${Math.max(0, boss.hp / boss.max)})`;
-  $('tip').textContent = !P.alive ? (isPvp() ? `Вернёшься через ${Math.max(1, Math.ceil(respawnT))}` : 'Вернёшься в начале следующей волны') : P.ammo === 0 && P.reload <= 0 ? `Снежки кончились: жми ${label(cfg.binds.Fire)} или ${label(cfg.binds.KeyR)}, чтобы слепить` : P.triple > 0 ? `Тройной бросок: ${Math.ceil(P.triple)} с` : '';
+  $('tip').textContent = !P.alive ? (isPvp() ? `Вернёшься через ${Math.max(1, Math.ceil(respawnT))}` : 'Вернёшься в начале следующей волны') : P.ammo === 0 && P.reload <= 0 ? touch.on ? 'Снежки кончились: жми «Лепить»' : `Снежки кончились: жми ${label(cfg.binds.Fire)} или ${label(cfg.binds.KeyR)}, чтобы слепить` : P.triple > 0 ? `Тройной бросок: ${Math.ceil(P.triple)} с` : '';
   // стрелки: кто замахнулся на тебя вне поля зрения
   let i = 0; for (const e of enemies) { if (e.wind <= 0 || i >= 8 || e.tg !== P) continue; const dx = e.pos.x - P.pos.x, dz = e.pos.z - P.pos.z, a = Math.atan2(dx, -dz) + yaw, w = Math.atan2(Math.sin(a), Math.cos(a)); if (Math.abs(w) < 0.65) continue; threatEls[i].style.transform = `rotate(${w}rad)`; threatEls[i++].style.opacity = 0.9; } for (; i < 8; i++) threatEls[i].style.opacity = 0;
 }
@@ -241,9 +243,18 @@ function aimPoint() {
   }
   return start.addScaledVector(look, best);
 }
+/** Пальцем целиться трудно: ближайший к прицелу видимый соперник, на которого доведётся снежок. */
+function assist() {
+  if (!touch.on || !P.alive) return null; camera.getWorldDirection(look); let best = null, bs = 1;
+  for (const e of foes()) {
+    tB.set(e.pos.x, e.pos.y + e.h * 0.6, e.pos.z).sub(camera.position); const d = tB.length(); if (d < camDist || d > 45) continue; tB.divideScalar(d);
+    const s = Math.acos(clamp(tB.dot(look), -1, 1)) / Math.min(0.2, 0.06 + 0.9 / d); if (s < bs && !W.ray(camera.position, tB, d - 0.3)) { bs = s; best = e; }
+  }
+  return best;
+}
 function throwBall() {
   const c = clamp(P.charge / 0.7, 0, 1); P.charge = -1; if (P.ammo <= 0) return sfx.empty(); P.ammo--; P.cool = 0.16; kid.throwT = 0; st.thrown++;
-  const to = aimPoint(), sp = 27 + c * 19, from = V(P.pos.x, P.pos.y + P.h * 0.95, P.pos.z); from.x += Math.cos(yaw) * 0.4; from.z -= Math.sin(yaw) * 0.4;
+  const sp = 27 + c * 19, near = assist(), to = near ? V(near.pos.x, near.pos.y + near.h * 0.6, near.pos.z).addScaledVector(V(near.vel.x, 0, near.vel.z), 0.75 * near.pos.distanceTo(P.pos) / sp) : aimPoint(), from = V(P.pos.x, P.pos.y + P.h * 0.95, P.pos.z); from.x += Math.cos(yaw) * 0.4; from.z -= Math.sin(yaw) * 0.4;
   if (W.blocked({ x: from.x, y: from.y, z: from.z }, 0.12, 0.1)) from.set(P.pos.x, P.pos.y + P.h * 0.95, P.pos.z);
   const trick = P.wall ? 'wall' : P.zip ? 'zip' : P.sliding ? 'slide' : !P.grounded ? 'air' : null, v = aimVel(from, to, sp);
   for (const a of P.triple > 0 ? [0, -0.1, 0.1] : [0]) throwNet(from.clone(), v.clone().applyAxisAngle(UP, a), net.id, c >= 1 ? 2 : 1, c >= 1 ? 1.35 : 1, trick); sfx.throw();
@@ -252,7 +263,7 @@ const canStand = () => !W.blocked(P.pos, P.r, 1.6);
 const reach = (v, tx, tz, r) => { const dx = tx - v.x, dz = tz - v.z, l = Math.hypot(dx, dz); if (l <= r) { v.x = tx; v.z = tz; } else { v.x += dx / l * r; v.z += dz / l * r; } };
 function updatePlayer(dt) {
   for (const k of ['dashCd', 'inv', 'iframe', 'slideCd', 'zipCd', 'parry', 'parryCd', 'triple', 'cool', 'buf', 'coyote', 'dash', 'slide']) if (P[k] > 0) P[k] = Math.max(0, P[k] - dt);
-  const f = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0), s = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0), sy = Math.sin(yaw), cy = Math.cos(yaw);
+  const f = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0) + touch.y, s = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0) + touch.x, sy = Math.sin(yaw), cy = Math.cos(yaw);
   wish.set(-sy * f + cy * s, 0, -cy * f - sy * s); const moving = wish.lengthSq() > 0; if (moving) wish.normalize();
   const v = P.vel, p = P.pos; if (pressed.Space) P.buf = 0.13;
   if ((pressed.Parry || pressed.KeyQ) && P.parryCd <= 0) { P.parry = 0.3; P.parryCd = 0.75; sfx.scoop(); }
@@ -454,7 +465,7 @@ function updateWorld(dt) {
 }
 
 // ---------- Режимы ----------
-let everLocked = false, noLock = false; const edge = { x: 0, y: 0 };
+let everLocked = false, noLock = false, aimed = false; const edge = { x: 0, y: 0 };
 function clearAll() { [...enemies].forEach(removeEnemy); balls.forEach(b => scene.remove(b.m)); snowmen.forEach(s => scene.remove(s.g)); picks.forEach(p => scene.remove(p.g)); balls = []; snowmen = []; picks = []; queue = []; pd.forEach(q => { q.l = 0; }); splats.clear(); prints.clear(); }
 /** Начать матч. info приходит гостю: волна, счёт и бонусы уже идущей игры. */
 function begin(m, info = {}) {
@@ -463,14 +474,15 @@ function begin(m, info = {}) {
   mode = 'play'; overlay = false; menu.hide(); $('hud').hidden = false; document.body.classList.add('playing'); setMusic(cfg.music); last = performance.now(); if (isPvp()) say(m.type === 'free' ? 'Свободная игра' : `Бой до ${GOAL} снеговиков`, 2.2); lock();
 }
 function lock() {
+  if (touch.on) return fullscreen();
   const el = renderer.domElement; let r; try { r = el.requestPointerLock(); } catch { r = Promise.reject(); }
   return Promise.resolve(r).catch(() => { if (everLocked) setTimeout(() => { if (mode === 'play' && !overlay && !document.pointerLockElement) Promise.resolve(el.requestPointerLock()).catch(() => pause()); }, 1100); else noLock = true; });
 }
-function release() { for (const k in keys) keys[k] = false; }
+function release() { for (const k in keys) keys[k] = false; resetTouch(); }
 function pause() { // по сети мир не останавливается, только открывается меню
   if (mode !== 'play' || overlay) return; release(); P.charge = -1; if (net.on) overlay = true; else { mode = 'pause'; setMusic(false); } document.body.classList.remove('playing'); menu.show('pause');
 }
-function resume() { if (mode === 'pause') mode = 'play'; overlay = false; menu.hide(); document.body.classList.add('playing'); setMusic(cfg.music); last = performance.now(); lock(); }
+function resume() { initAudio(); if (mode === 'pause') mode = 'play'; overlay = false; menu.hide(); document.body.classList.add('playing'); setMusic(cfg.music); last = performance.now(); lock(); }
 function finish() {
   if (mode !== 'play') return; mode = 'over'; overlay = false; release(); setMusic(false); $('msg').style.opacity = 0; const id = MAPS[match.map].id, best = cfg.best[id] ?? 0; if (!net.on && score > best) { cfg.best[id] = score; save(); }
   const T = net.on ? table() : null, type = match.type, mine = [['Очки', score.toLocaleString('ru')], ...(type === 'pvp' ? [['Закидали тебя', st.deaths]] : [['Волна', wave]]), ['Слеплено снеговиков', st.ko], ['Точность', st.thrown ? Math.min(100, Math.round(st.hits / st.thrown * 100)) + '%' : '0%'], ['Уворотов впритык', st.dodge], ['Отбито снежков', st.parry], ['Лучший множитель', '×' + st.best.toLocaleString('ru')]];
@@ -490,19 +502,36 @@ net.onClosed = why => { syncRemotes(); toMenu('friends'); menu.toast(why); };
 document.addEventListener('pointerlockchange', () => { if (document.pointerLockElement) { everLocked = true; noLock = false; } else if (mode === 'play') pause(); });
 addEventListener('blur', () => { if (mode === 'play') { document.exitPointerLock?.(); pause(); } });
 addEventListener('mousemove', e => {
-  edge.x = e.clientX / innerWidth * 2 - 1; edge.y = e.clientY / innerHeight * 2 - 1; if (mode === 'menu' && e.buttons && menu.current === 'hero') heroTurn += e.movementX * 0.012;
+  edge.x = e.clientX / innerWidth * 2 - 1; edge.y = e.clientY / innerHeight * 2 - 1; if (touch.on) return; if (mode === 'menu' && e.buttons && menu.current === 'hero') heroTurn += e.movementX * 0.012;
   if (mode !== 'play' || overlay || !(document.pointerLockElement || noLock) || Math.abs(e.movementX) > 400) return; const s = 0.0022 * cfg.sens * camera.fov / 68; yaw -= e.movementX * s; pitch = clamp(pitch - e.movementY * s * (cfg.invert ? -1 : 1), -1.25, 1.2);
 });
 const down = k => { if (!keys[k]) pressed[k] = true; keys[k] = true; }, live = () => mode === 'play' && !overlay;
 const act = code => actionOf(cfg.binds, code);
-addEventListener('keydown', e => { const a = act(e.code); if (a === 'KeyM' && !e.repeat && e.target.tagName !== 'INPUT') menu.toast(toggleMute() ? 'Звук выключен' : 'Звук включён'); if (!live()) return; if (e.code === 'Escape') { e.stopImmediatePropagation(); return pause(); } if (a || (!e.metaKey && !e.ctrlKey)) e.preventDefault(); if (a && !e.repeat) down(a); });
+addEventListener('keydown', e => { const a = act(e.code); if (a === 'KeyM' && !e.repeat && e.target.tagName !== 'INPUT') menu.toast(toggleMute() ? 'Звук выключен' : 'Звук включён'); if (!live()) return; if (e.code === 'Escape') { e.stopImmediatePropagation(); return pause(); } if (a && touch.on) { setTouch(false); lock(); } if (a || (!e.metaKey && !e.ctrlKey)) e.preventDefault(); if (a && !e.repeat) down(a); });
 addEventListener('keyup', e => { const a = act(e.code); if (a) keys[a] = false; if (live()) e.preventDefault(); });
-addEventListener('mousedown', e => { if (!live()) return; if (e.button) e.preventDefault(); const a = act('Mouse' + e.button); if (a) down(a); });
+addEventListener('mousedown', e => { if (!live() || touch.on) return; if (e.button) e.preventDefault(); const a = act('Mouse' + e.button); if (a) down(a); });
 addEventListener('mouseup', e => { if (e.button > 2) e.preventDefault(); const a = act('Mouse' + e.button); if (a) keys[a] = false; });
 addEventListener('contextmenu', e => e.preventDefault());
 
+// ---------- Телефон ----------
+initTouch({
+  live, down, pause, up: k => { const off = () => { keys[k] = false; }; if (pressed[k]) requestAnimationFrame(() => requestAnimationFrame(off)); else off(); }, // короткий тап не должен потеряться между кадрами
+  look(dx, dy) { const s = 0.0052 * cfg.sens * camera.fov / 68 * (aimed ? 0.6 : 1); yaw -= dx * s; pitch = clamp(pitch - dy * s * 0.8 * (cfg.invert ? -1 : 1), -1.25, 1.2); },
+});
+let heroX = null; addEventListener('pointermove', e => { if (e.pointerType !== 'touch' || mode !== 'menu' || menu.current !== 'hero') return; if (heroX !== null) heroTurn += (e.clientX - heroX) * 0.012; heroX = e.clientX; });
+for (const n of ['pointerup', 'pointercancel']) addEventListener(n, () => { heroX = null; });
+document.addEventListener('visibilitychange', () => { if (document.hidden && touch.on) pause(); });
+document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && touch.on) pause(); }); // кнопка «назад» на Android
+const upright = () => touch.on && mode === 'play' && !net.on && innerHeight > innerWidth; // просим повернуть телефон, игра ждёт
+/** На слабом телефоне сами снижаем разрешение, а потом убираем тени. */
+let slowT = 0, slowN = 0, eco = 0;
+function watchSpeed(ms) {
+  if (!touch.on || mode !== 'play' || document.hidden || eco >= 3) return; slowT += ms; slowN++; if (slowT < 3000) return;
+  if (slowT / slowN > 30) { eco++; quality(); } slowT = slowN = 0;
+}
+
 // ---------- Меню ----------
-function quality() { renderer.setPixelRatio(cfg.high ? Math.min(devicePixelRatio, 1.75) : 1); const s = cfg.high ? 2048 : 1024; if (sun.shadow.mapSize.x !== s) { sun.shadow.mapSize.set(s, s); sun.shadow.map?.dispose(); sun.shadow.map = null; } resize(); }
+function quality() { renderer.setPixelRatio((cfg.high ? Math.min(devicePixelRatio, 1.75) : coarse ? Math.min(devicePixelRatio, 1.3) : 1) * [1, 0.8, 0.62, 0.62][eco]); sun.castShadow = eco < 3; const s = cfg.high ? 2048 : 1024; if (sun.shadow.mapSize.x !== s) { sun.shadow.mapSize.set(s, s); sun.shadow.map?.dispose(); sun.shadow.map = null; } resize(); }
 let heroTurn = 0;
 const menu = initMenu({
   cfg, save, MAPS, net, sfx, match: () => match, initAudio,
@@ -532,18 +561,18 @@ function tick(dt) {
     let ws = 1, ps = 1; if (slowmo > 0) { slowmo -= dt; ws = 0.28; ps = 0.7; }
     const n = Math.max(1, Math.ceil(dt * 100)); for (let i = 0; i < n; i++) { if (mode === 'play' && P.alive) updatePlayer(dt * ps / n); for (const k in pressed) delete pressed[k]; updateBalls(dt * ws / n); if (!guest()) updateEnemies(dt * ws / n); }
     if (guest()) updateGhosts(dt); drawRemotes(dt);
-    if (mode === 'play' && noLock && !overlay) { const k = v => Math.sign(v) * Math.max(0, Math.abs(v) - 0.72) / 0.28; yaw -= k(edge.x) * 3 * cfg.sens * dt; pitch = clamp(pitch - k(edge.y) * 1.2 * cfg.sens * dt, -1.25, 1.2); }
+    if (mode === 'play' && noLock && !overlay && !touch.on) { const k = v => Math.sign(v) * Math.max(0, Math.abs(v) - 0.72) / 0.28; yaw -= k(edge.x) * 3 * cfg.sens * dt; pitch = clamp(pitch - k(edge.y) * 1.2 * cfg.sens * dt, -1.25, 1.2); }
     if (mode === 'play') { updateWorld(dt * ws); if (net.on) netTick(dt); } drawPlayer(dt * ps);
     snowmen = snowmen.filter(s => { s.t += dt; const g = clamp(s.t * 5, 0.05, 1); s.g.scale.set(s.s * (2 - g), s.s * g, s.s * (2 - g)); if (s.t > s.ttl) s.g.position.y -= dt * 0.7; return s.t < s.ttl + 3.5 || (scene.remove(s.g), false); });
     updateParts(dt * ws); updateCamera(dt); hud(dt);
   } else if (mode === 'menu') { menuCamera(dt); drawPlayer(dt); drawRemotes(dt); updateParts(dt); }
   if (mode !== 'pause') updateFlakes(dt, t);
 }
-function frame(draw) { const now = performance.now(), dt = Math.min(net.on ? 0.3 : 0.05, (now - last) / 1000); last = now; if (!dbg?.hold) tick(dt); if (draw) renderer.render(scene, camera); }
+function frame(draw) { const now = performance.now(), dt = Math.min(net.on ? 0.3 : 0.05, (now - last) / 1000); if (draw) watchSpeed(now - last); last = now; if (!dbg?.hold && !upright()) tick(dt); if (draw) renderer.render(scene, camera); }
 // Скрытая или перекрытая вкладка почти не рисует кадры, но по сети игра должна идти: тикаем из воркера
 const pulse = new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),33)'], { type: 'text/javascript' }))); pulse.onmessage = () => { if (net.on && ready && performance.now() - last > 90) frame(false); };
 // Отладка: открыть с #debug
-const dbg = location.hash === '#debug' ? (window.__g = { P, W, THREE, V, keys, pressed, camera, renderer, cfg, net, remotes, menu, hold: false, tick, down, begin, spawn, ball, nextWave, setMap, toMenu, addPick, hitEnemy, get mode() { return mode; }, get match() { return match; }, get enemies() { return enemies; }, get balls() { return balls; }, get picks() { return picks; }, get score() { return score; }, get frags() { return frags; }, get wave() { return wave; }, set wave(v) { wave = v; }, get slowmo() { return slowmo; }, setLook(a, b) { yaw = a; pitch = b; }, render: () => renderer.render(scene, camera), clearFoes() { [...enemies].forEach(removeEnemy); queue = []; waveWait = 1e9; }, st: () => st }) : null;
+const dbg = location.hash === '#debug' ? (window.__g = { P, W, THREE, V, touch, assist, look: () => [yaw, pitch], keys, pressed, camera, renderer, cfg, net, remotes, menu, hold: false, tick, down, begin, spawn, ball, nextWave, setMap, toMenu, addPick, hitEnemy, get mode() { return mode; }, get match() { return match; }, get enemies() { return enemies; }, get balls() { return balls; }, get picks() { return picks; }, get score() { return score; }, get frags() { return frags; }, get wave() { return wave; }, set wave(v) { wave = v; }, get slowmo() { return slowmo; }, setLook(a, b) { yaw = a; pitch = b; }, render: () => renderer.render(scene, camera), clearFoes() { [...enemies].forEach(removeEnemy); queue = []; waveWait = 1e9; }, st: () => st }) : null;
 
 // Старт: снимаем миниатюры карт прямо из игры
 let ready = false; setVolume(cfg.vol);

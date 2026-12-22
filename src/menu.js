@@ -1,4 +1,5 @@
 // Экраны меню. Вся логика игры приходит через api.
+import { touch, coarse } from './touch.js';
 import { ACTIONS, defaults, allowed, assign, label } from './keys.js';
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const SITE = 'https://drixed.github.io/snezhki/';
@@ -66,7 +67,8 @@ export function initMenu(api) {
   $('#create').onclick = () => net_(api.create, 'Открываем комнату…');
   const join = () => { const c = $('#code').value.trim().toUpperCase().split('#').pop(); if (!/^[A-Z0-9]{5}$/.test(c)) return status('Код состоит из пяти букв и цифр', true); net_(() => api.join(c), 'Стучимся в комнату…'); };
   $('#joinForm').onsubmit = e => { e.preventDefault(); join(); };
-  $('#copy').onclick = async () => { try { await navigator.clipboard.writeText(link()); toast('Ссылка скопирована, отправь её друзьям'); } catch { const i = $('#link'); i.focus(); i.select(); toast('Скопируй выделенную ссылку'); } };
+  const share = coarse && navigator.share; if (share) $('#copy').textContent = 'Отправить ссылку';
+  $('#copy').onclick = async () => { if (share) try { return await navigator.share({ title: 'Снежки на крышах', text: 'Заходи играть в снежки', url: link() }); } catch (e) { if (e.name === 'AbortError') return; } try { await navigator.clipboard.writeText(link()); toast('Ссылка скопирована, отправь её друзьям'); } catch { const i = $('#link'); i.focus(); i.select(); toast('Скопируй выделенную ссылку'); } };
   function lobby() {
     if (!net.on) return; const m = api.match(), h = net.host; $('#lcode').textContent = net.code; $('#link').value = link();
     $('#plist').replaceChildren(...[...net.players].map(([id, p]) => { const li = el('li'), d = el('i'); d.style.background = css(p.coat); d.style.borderColor = css(p.hat); li.append(d, el('span', '', p.name)); if (id === 'h') li.append(el('em', '', 'хозяин')); if (id === net.id) li.append(el('em', '', 'ты')); return li; }));
@@ -84,7 +86,7 @@ export function initMenu(api) {
 
   $('#again').onclick = () => api.again(); $('#leave').onclick = () => net.on ? api.leaveRoom() : api.toMenu('maps'); $('#start').onclick = () => api.solo(); $('#resume').onclick = () => api.resume(); $('#restart').onclick = () => api.again(); $('#quit').onclick = leaveOver;
   for (const b of $$('[data-go]')) b.onclick = () => show(b.dataset.go, current === 'pause' ? 'pause' : null); for (const b of $$('.back')) b.onclick = goBack;
-  $('#ui').addEventListener('pointerover', e => { const b = e.target.closest('button:not(:disabled)'); if (b && b !== show.h) { show.h = b; sfx.tick(); } });
+  $('#ui').addEventListener('pointerover', e => { if (touch.on) return; const b = e.target.closest('button:not(:disabled)'); if (b && b !== show.h) { show.h = b; sfx.tick(); } });
   addEventListener('keydown', e => {
     if ($('#ui').hidden) return; if (e.code === 'Escape' && !e.repeat) { e.preventDefault(); return goBack(); }
     const d = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.code]; if (!d || e.target.tagName === 'INPUT') return; e.preventDefault();
@@ -94,6 +96,6 @@ export function initMenu(api) {
   addEventListener('hashchange', fromHash);
   return {
     show, toast, lobby, results, hide() { $('#ui').hidden = true; document.activeElement?.blur(); }, get current() { return current; },
-    ready(s) { shots = s; cards($('#maps'), () => cfg.map, api.pickMap); cards($('#lmaps'), () => api.match().map, i => { api.pickMap(i); lobby(); }); $('#load').remove(); show('home'); if (matchMedia('(pointer: coarse) and (hover: none)').matches) toast('Для игры нужны клавиатура и мышь'); fromHash(); },
+    ready(s) { shots = s; cards($('#maps'), () => cfg.map, api.pickMap); cards($('#lmaps'), () => api.match().map, i => { api.pickMap(i); lobby(); }); $('#load').remove(); show('home'); fromHash(); },
   };
 }
