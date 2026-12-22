@@ -5,11 +5,12 @@ import { makeKid, animate, makeSnowman, Scarf, ballGeo, ballMat } from './kid.js
 import { initAudio, sfx, setVolume, toggleMute, setMusic } from './audio.js';
 import { net, send, sendTo, leave, createRoom, joinRoom } from './net.js';
 import { initMenu } from './menu.js';
+import { defaults, actionOf, label } from './keys.js';
 
 const $ = id => document.getElementById(id), V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const rnd = (a, b) => a + Math.random() * (b - a), clamp = THREE.MathUtils.clamp, UP = V(0, 1, 0), r2 = v => Math.round(v * 100) / 100;
 const cfg = Object.assign({ sens: 1, vol: 0.6, music: true, fov: 68, high: true, invert: false, name: '', coat: 0xffc23d, hat: 0xe23b35, map: 0, diff: 1, best: {} }, (() => { try { return JSON.parse(localStorage.getItem('snow_cfg')); } catch { return null; } })());
-cfg.map = MAPS[cfg.map] ? cfg.map : 0;
+cfg.map = MAPS[cfg.map] ? cfg.map : 0; cfg.binds = { ...defaults(), ...cfg.binds };
 const save = () => { try { localStorage.setItem('snow_cfg', JSON.stringify(cfg)); } catch { /* хранилище недоступно */ } };
 
 // ---------- Сцена ----------
@@ -63,7 +64,7 @@ function updateFlakes(dt, t) { const c = camera.position; for (let i = 0; i < FN
 // ---------- Состояние ----------
 const DIFF = [{ hp: 7, cd: 1.5, lead: 0.3, sp: 0.85 }, { hp: 5, cd: 1, lead: 0.6, sp: 1 }, { hp: 4, cd: 0.72, lead: 0.95, sp: 1.15 }];
 const RUN = 8.6, GRAV = 22, BALLG = 12, MAXAMMO = 8, GOAL = 10, MODES = ['run', 'slide', 'wall', 'dash', 'zip', 'climb'];
-/** mode: menu | play | pause | over. match.type: solo | coop | pvp */
+/** mode: menu | play | pause | over. match.type: solo | coop | pvp (до GOAL) | free (без ботов и без конца) */
 let mode = 'menu', match = { type: 'solo', map: 0, diff: 1 }, overlay = false, sens = cfg.sens, t = 0, slowmo = 0, shake = 0;
 let enemies = [], balls = [], snowmen = [], picks = [], wave = 0, queue = [], waveWait = 0, score = 0, combo = 0, comboT = 0, st = {}, frags = {}, respawnT = 0, left = 0;
 const keys = {}, pressed = {}, remotes = new Map();
@@ -71,7 +72,7 @@ let kid = makeKid({ coat: cfg.coat, hat: cfg.hat, scarf: cfg.hat }); scene.add(k
 function restyle() { scene.remove(kid.root, scarf.mesh); kid = makeKid({ coat: cfg.coat, hat: cfg.hat, scarf: cfg.hat }); scarf = new Scarf(scene, cfg.hat); scene.add(kid.root); }
 const P = { pos: V(0, 0, 10), vel: V(), r: 0.36, h: 1.6, grounded: true, player: true, alive: true, groundY: 0 };
 let yaw = 0, pitch = -0.12, camDist = 4.6, roll = 0;
-const isPvp = () => match.type === 'pvp', guest = () => net.on && !net.host;
+const isPvp = () => match.type === 'pvp' || match.type === 'free', guest = () => net.on && !net.host;
 const targets = () => [P, ...remotes.values()].filter(q => q.alive);
 const foes = () => isPvp() ? [...remotes.values()].filter(r => r.alive) : enemies;
 const near = p => clamp(1 - p.distanceTo(P.pos) / 38, 0.05, 1);
@@ -141,7 +142,7 @@ net.handler = m => {
   else if (m.k === 'dn' && r) { r.alive = false; dropSnowman(r.pos, r.face, net.players.get(r.id)?.hat ?? 0xe23b35, 9); onDown(r.id, m.by); }
   else if (m.k === 'end' && !net.host) finish();
 };
-const pickMatch = m => ({ type: m.type === 'pvp' ? 'pvp' : 'coop', map: MAPS[m.map] ? m.map : 0, diff: DIFF[m.diff] ? m.diff : 1 });
+const pickMatch = m => ({ type: ['pvp', 'free'].includes(m.type) ? m.type : 'coop', map: MAPS[m.map] ? m.map : 0, diff: DIFF[m.diff] ? m.diff : 1 });
 
 // ---------- HUD ----------
 $('threats').innerHTML = '<i></i>'.repeat(8); const threatEls = [...$('threats').children];
@@ -156,7 +157,7 @@ function hud(dt) {
   if (key !== hudKey) {
     hudKey = key; const row = (n, m) => Array.from({ length: m }, (_, i) => `<b class="${i < n ? '' : 'off'}"></b>`).join('');
     $('hp').innerHTML = row(P.hp, P.max); $('ammo').innerHTML = row(P.ammo, MAXAMMO); $('score').textContent = score.toLocaleString('ru'); $('mult').textContent = mult() > 1 ? '×' + mult().toLocaleString('ru') : '';
-    $('wave').textContent = isPvp() ? `Бой до ${GOAL} снеговиков` : wave ? `Волна ${wave}, соперников: ${rest}` : '';
+    $('wave').textContent = match.type === 'free' ? 'Свободная игра' : isPvp() ? `Бой до ${GOAL} снеговиков` : wave ? `Волна ${wave}, соперников: ${rest}` : '';
   }
   if (net.on) { const T = table(), k = JSON.stringify(T); if (k !== sbKey) { sbKey = k; $('sb').replaceChildren(...T.map(p => { const d = document.createElement('div'), n = document.createElement('span'), v = document.createElement('b'); d.className = (p.me ? 'me' : '') + (p.alive ? '' : ' down'); n.textContent = p.name; v.textContent = p.n.toLocaleString('ru'); d.append(n, v); return d; })); } } $('sb').hidden = !net.on;
   $('cdDash').style.transform = `scaleX(${1 - P.dashCd / 0.8})`; $('cdParry').style.transform = `scaleX(${1 - P.parryCd / 0.75})`;
@@ -164,7 +165,7 @@ function hud(dt) {
   hitT -= dt; $('hit').style.opacity = hitT > 0 ? 1 : 0; frost = Math.max(P.hp <= 1 && P.alive && mode === 'play' ? 0.45 : 0, frost - dt * 1.3); $('frost').style.opacity = frost; $('slow').style.opacity = slowmo > 0 ? 0.55 : 0;
   if (msgT > 0 && (msgT -= dt) <= 0) $('msg').style.opacity = 0;
   const boss = enemies.find(e => e.type === 'boss'); $('boss').hidden = !boss; if (boss) $('boss').firstChild.style.transform = `scaleX(${Math.max(0, boss.hp / boss.max)})`;
-  $('tip').textContent = !P.alive ? (isPvp() ? `Вернёшься через ${Math.max(1, Math.ceil(respawnT))}` : 'Вернёшься в начале следующей волны') : P.ammo === 0 && P.reload <= 0 ? 'Снежки кончились: жми ЛКМ или R, чтобы слепить' : P.triple > 0 ? `Тройной бросок: ${Math.ceil(P.triple)} с` : '';
+  $('tip').textContent = !P.alive ? (isPvp() ? `Вернёшься через ${Math.max(1, Math.ceil(respawnT))}` : 'Вернёшься в начале следующей волны') : P.ammo === 0 && P.reload <= 0 ? `Снежки кончились: жми ${label(cfg.binds.Fire)} или ${label(cfg.binds.KeyR)}, чтобы слепить` : P.triple > 0 ? `Тройной бросок: ${Math.ceil(P.triple)} с` : '';
   // стрелки: кто замахнулся на тебя вне поля зрения
   let i = 0; for (const e of enemies) { if (e.wind <= 0 || i >= 8 || e.tg !== P) continue; const dx = e.pos.x - P.pos.x, dz = e.pos.z - P.pos.z, a = Math.atan2(dx, -dz) + yaw, w = Math.atan2(Math.sin(a), Math.cos(a)); if (Math.abs(w) < 0.65) continue; threatEls[i].style.transform = `rotate(${w}rad)`; threatEls[i++].style.opacity = 0.9; } for (; i < 8; i++) threatEls[i].style.opacity = 0;
 }
@@ -213,7 +214,7 @@ function onDown(id, by) {
   if (isPvp() && by !== id && net.players.has(by)) { frags[by] = (frags[by] ?? 0) + 1; if (by === net.id) { gain(150, 'Снеговик!'); st.ko++; sfx.ko(); } }
   feed(isPvp() ? `${nameOf(by)} → ${nameOf(id)}` : id === net.id ? 'Тебя закидали' : `${nameOf(id)}: закидали`); checkEnd();
 }
-function checkEnd() { if (!net.host || mode !== 'play') return; if (isPvp() ? Object.values(frags).some(n => n >= GOAL) : !targets().length) { send({ k: 'end' }); finish(); } }
+function checkEnd() { if (!net.host || mode !== 'play' || match.type === 'free') return; if (isPvp() ? Object.values(frags).some(n => n >= GOAL) : !targets().length) { send({ k: 'end' }); finish(); } }
 function hitEnemy(e, b) {
   hitT = 0.14; burst(b.p, 18, 3); st.hits++; const far = b.from.distanceTo(b.p); let n = 50, why = 'Попал';
   if (b.parried) { n = 120; why = 'Вернул отправителю'; } else if (b.trick === 'wall') { n = 130; why = 'С бега по стене'; } else if (b.trick === 'zip') { n = 130; why = 'С троса'; } else if (b.trick === 'slide') { n = 90; why = 'Из подката'; } else if (b.trick === 'air') { n = 80; why = 'В полёте'; } else if (far > 24) { n = 90; why = 'Дальний бросок'; }
@@ -268,11 +269,11 @@ function updatePlayer(dt) {
     else { p.lerpVectors(z.a, z.b, z.t); p.y -= 2.0; v.copy(z.dir).multiplyScalar(14); P.mode = 'zip'; P.face = Math.atan2(v.x, v.z); return; }
   }
   // рывок
-  if ((pressed.ShiftLeft || pressed.ShiftRight) && P.dashCd <= 0 && (P.grounded || P.airDash || P.wall)) {
+  if (pressed.ShiftLeft && P.dashCd <= 0 && (P.grounded || P.airDash || P.wall)) {
     const d = moving ? wish : tA.set(sy, 0, cy); P.dash = 0.2; P.dashCd = 0.8; P.iframe = 0.34; if (!P.grounded) P.airDash = false; v.set(d.x * 19, P.grounded ? 0 : Math.max(v.y, 1.5), d.z * 19); P.wall = null; P.sliding = false; P.face = Math.atan2(d.x, d.z); sfx.dash(); burst(p, 14, 2.5);
   }
   // подкат
-  const crouch = keys.KeyC || keys.KeyX;
+  const crouch = keys.KeyC;
   if (crouch && !P.sliding && P.grounded && P.dash <= 0) { P.sliding = true; P.h = 0.85; const sp = Math.hypot(v.x, v.z); if (sp > 5 && P.slideCd <= 0) { P.slide = 0.85; P.slideCd = 1.1; const b = Math.max(sp, 13) / sp; v.x *= b; v.z *= b; sfx.dash(); } P.scoop = 0; }
   if (P.sliding && (!crouch || !P.grounded) && canStand()) { P.sliding = false; P.h = 1.6; P.slide = 0; }
   const speed = Math.hypot(v.x, v.z);
@@ -459,7 +460,7 @@ function clearAll() { [...enemies].forEach(removeEnemy); balls.forEach(b => scen
 function begin(m, info = {}) {
   match = m; initAudio(); setMap(m.map); clearAll(); wave = info.wave | 0; score = combo = comboT = slowmo = waveWait = left = 0; pickT = 6; hudKey = sbKey = ''; frags = { ...(info.frags ?? {}) }; st = { hits: 0, thrown: 0, ko: 0, dodge: 0, parry: 0, wave, best: 1, deaths: 0 }; $('feed').innerHTML = '';
   for (const r of remotes.values()) { r.alive = true; r.score = 0; r.hp = 5; } resetPlayer(true); for (const [ty, r] of info.picks ?? []) placePick(ty, r);
-  mode = 'play'; overlay = false; menu.hide(); $('hud').hidden = false; document.body.classList.add('playing'); setMusic(cfg.music); last = performance.now(); if (isPvp()) say(`Бой до ${GOAL} снеговиков`, 2.2); lock();
+  mode = 'play'; overlay = false; menu.hide(); $('hud').hidden = false; document.body.classList.add('playing'); setMusic(cfg.music); last = performance.now(); if (isPvp()) say(m.type === 'free' ? 'Свободная игра' : `Бой до ${GOAL} снеговиков`, 2.2); lock();
 }
 function lock() {
   const el = renderer.domElement; let r; try { r = el.requestPointerLock(); } catch { r = Promise.reject(); }
@@ -493,10 +494,11 @@ addEventListener('mousemove', e => {
   if (mode !== 'play' || overlay || !(document.pointerLockElement || noLock) || Math.abs(e.movementX) > 400) return; const s = 0.0022 * cfg.sens * camera.fov / 68; yaw -= e.movementX * s; pitch = clamp(pitch - e.movementY * s * (cfg.invert ? -1 : 1), -1.25, 1.2);
 });
 const down = k => { if (!keys[k]) pressed[k] = true; keys[k] = true; }, live = () => mode === 'play' && !overlay;
-addEventListener('keydown', e => { if (e.code === 'KeyM' && !e.repeat && e.target.tagName !== 'INPUT') menu.toast(toggleMute() ? 'Звук выключен' : 'Звук включён'); if (!live()) return; if (e.code === 'Escape') { e.stopImmediatePropagation(); return pause(); } if (!e.metaKey && !e.ctrlKey) e.preventDefault(); if (!e.repeat) down(e.code); });
-addEventListener('keyup', e => { keys[e.code] = false; });
-addEventListener('mousedown', e => { if (!live()) return; if (e.button === 0) down('Fire'); if (e.button === 2) down('Parry'); });
-addEventListener('mouseup', e => { if (e.button === 0) keys.Fire = false; if (e.button === 2) keys.Parry = false; });
+const act = code => actionOf(cfg.binds, code);
+addEventListener('keydown', e => { const a = act(e.code); if (a === 'KeyM' && !e.repeat && e.target.tagName !== 'INPUT') menu.toast(toggleMute() ? 'Звук выключен' : 'Звук включён'); if (!live()) return; if (e.code === 'Escape') { e.stopImmediatePropagation(); return pause(); } if (a || (!e.metaKey && !e.ctrlKey)) e.preventDefault(); if (a && !e.repeat) down(a); });
+addEventListener('keyup', e => { const a = act(e.code); if (a) keys[a] = false; if (live()) e.preventDefault(); });
+addEventListener('mousedown', e => { if (!live()) return; if (e.button) e.preventDefault(); const a = act('Mouse' + e.button); if (a) down(a); });
+addEventListener('mouseup', e => { if (e.button > 2) e.preventDefault(); const a = act('Mouse' + e.button); if (a) keys[a] = false; });
 addEventListener('contextmenu', e => e.preventDefault());
 
 // ---------- Меню ----------
@@ -508,7 +510,7 @@ const menu = initMenu({
   again: () => net.on ? (net.host && send({ k: 'lobby' }), toLobby()) : begin(match), resume, toMenu,
   pickMap(i) { if (net.on) match.map = i; else { cfg.map = i; save(); } setMap(i); if (net.host) send({ k: 'set', ...wire() }); },
   setMatch(o) { Object.assign(match, o); if (net.host) send({ k: 'set', ...wire() }); }, showMap: setMap,
-  async create() { const c = await createRoom(cfg); match = { type: 'coop', map: cfg.map, diff: cfg.diff }; syncRemotes(); return c; }, async join(code) { await joinRoom(code, cfg); syncRemotes(); },
+  async create() { const c = await createRoom(cfg); match = { type: 'free', map: cfg.map, diff: cfg.diff }; syncRemotes(); return c; }, async join(code) { await joinRoom(code, cfg); syncRemotes(); },
   leaveRoom() { leave(); syncRemotes(); toMenu('friends'); }, startNet() { send({ k: 'start', ...wire() }); begin({ ...match }); },
   restyle, apply() { setVolume(cfg.vol); quality(); }, playing: () => mode === 'play' || mode === 'pause',
 });

@@ -45,7 +45,7 @@ body.playing{cursor:none}
 #sb .me{background:#f4f6ff;color:var(--ink);text-shadow:none}#sb .down{opacity:.5}
 #ui{position:fixed;inset:0;overflow:auto;background:linear-gradient(90deg,#17173ae6 0,#17173ab8 34%,#17173a00 66%)}
 #ui[data-screen=maps]{background:linear-gradient(0deg,#17173af2 0,#17173ac0 42%,#17173a00 78%)}
-#ui[data-screen=pause],#ui[data-screen=over],#ui[data-screen=settings],#ui[data-screen=help]{background:linear-gradient(90deg,#17173af5 0,#17173ae0 50%,#17173a55 100%)}
+#ui[data-screen=pause],#ui[data-screen=over],#ui[data-screen=settings],#ui[data-screen=help],#ui[data-screen=keys]{background:linear-gradient(90deg,#17173af5 0,#17173ae0 50%,#17173a55 100%)}
 #ui section{min-height:100%;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;padding:clamp(18px,4vh,48px) clamp(22px,6vw,96px);animation:in .28s cubic-bezier(.2,.8,.2,1)}
 @keyframes in{from{opacity:0;transform:translateX(-18px)}}
 h1{font-size:clamp(50px,min(8.2vw,15vh),118px);line-height:.86;font-weight:700;letter-spacing:-.02em;margin-bottom:clamp(18px,4.5vh,44px);text-shadow:0 6px 0 #17173a80}
@@ -94,6 +94,8 @@ label.set{display:grid;grid-template-columns:210px 210px 60px;align-items:center
 input[type=range],input[type=checkbox]{accent-color:var(--amber)}input[type=checkbox]{width:24px;height:24px}
 .keys{display:grid;grid-template-columns:repeat(2,auto 1fr);gap:12px 16px;align-items:center;max-width:980px;font-size:17px;line-height:1.3}
 .keys dt{display:flex;gap:4px}.keys dd{margin:0 22px 0 0}
+#binds{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 28px;width:min(760px,100%)}
+.bind{display:flex;justify-content:space-between;align-items:center;gap:14px;font-size:19px;padding:7px 12px;border-radius:10px}.bind:hover{background:#ffffff1f}.bind.wait{background:#ffffff2e}.bind.wait kbd{background:var(--amber);box-shadow:0 4px 0 #b9802a}
 kbd{font:inherit;font-weight:700;font-size:16px;min-width:34px;text-align:center;padding:5px 9px;border-radius:7px;background:var(--snow);color:var(--ink);box-shadow:0 4px 0 #9aa3d6;white-space:nowrap}
 #stats{display:grid;grid-template-columns:auto auto;gap:5px 26px;font-size:19px;margin:6px 0 24px;font-variant-numeric:tabular-nums}#stats b{color:var(--amber)}
 #rtable{border-collapse:collapse;font-size:22px;margin-bottom:18px;min-width:340px;font-variant-numeric:tabular-nums}#rtable td{padding:7px 14px}#rtable td:last-child{text-align:right}#rtable .me{background:var(--snow);color:var(--ink)}#rtable .me td:first-child{border-radius:8px 0 0 8px}#rtable .me td:last-child{border-radius:0 8px 8px 0}
@@ -132,7 +134,7 @@ kbd{font:inherit;font-weight:700;font-size:16px;min-width:34px;text-align:center
 <section id="s-lobby" hidden><button class="back">Выйти из комнаты</button><div id="lcode"></div>
   <div class="bar" style="margin:10px 0 6px;gap:10px"><button class="alt" id="copy">Скопировать ссылку</button><input type="text" id="link" readonly aria-label="Ссылка на комнату"></div>
   <h3>В комнате</h3><ul id="plist"></ul>
-  <h3>Режим</h3><div class="seg" id="ltype" role="group" aria-label="Режим"><button type="button" data-v="coop">Вместе</button><button type="button" data-v="pvp">Друг против друга</button></div><p id="typetext"></p>
+  <h3>Режим</h3><div class="seg" id="ltype" role="group" aria-label="Режим"><button type="button" data-v="free">Свободно</button><button type="button" data-v="pvp">На счёт</button><button type="button" data-v="coop">Против ботов</button></div><p id="typetext"></p>
   <h3>Карта</h3><div class="maps" id="lmaps"></div><div id="ldiffrow"><h3>Сложность</h3><div class="seg" id="ldiff" role="group" aria-label="Сложность"><button type="button" data-v="0">Легко</button><button type="button" data-v="1">Нормально</button><button type="button" data-v="2">Жёстко</button></div></div>
   <div class="bar"><button class="go" id="lstart">Начать бой</button><p id="lwait"></p></div></section>
 <section id="s-hero" hidden><button class="back">Назад</button><h2>Персонаж</h2><h3><label for="hname">Имя</label></h3><input type="text" id="hname" class="name" maxlength="14" placeholder="Имя" autocomplete="off">
@@ -141,13 +143,15 @@ kbd{font:inherit;font-weight:700;font-size:16px;min-width:34px;text-align:center
   <label class="set"><span>Чувствительность</span><input id="sens" type="range" min="0.3" max="2.5" step="0.1"><output></output></label>
   <label class="set"><span>Громкость</span><input id="vol" type="range" min="0" max="1" step="0.05"><output></output></label>
   <label class="set"><span>Угол обзора</span><input id="fov" type="range" min="55" max="95" step="1"><output></output></label>
-  <label class="set"><span>Музыка</span><input id="music" type="checkbox"></label><label class="set"><span>Мышь наоборот</span><input id="invert" type="checkbox"></label><label class="set"><span>Красивая графика</span><input id="high" type="checkbox"></label></section>
+  <label class="set"><span>Музыка</span><input id="music" type="checkbox"></label><label class="set"><span>Мышь наоборот</span><input id="invert" type="checkbox"></label><label class="set"><span>Красивая графика</span><input id="high" type="checkbox"></label>
+  <button class="alt" data-go="keys" style="margin-top:16px">Настроить клавиши</button></section>
+<section id="s-keys" hidden><button class="back">Назад</button><h2>Клавиши</h2><p style="margin-bottom:16px">Нажми на действие, затем на новую клавишу или кнопку мыши. Esc отменяет.</p><div id="binds"></div><div class="bar"><button class="alt" id="resetKeys">Вернуть как было</button></div></section>
 <section id="s-help" hidden><button class="back">Назад</button><h2>Как играть</h2><dl class="keys">
-  <dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>бег</dd><dt><kbd>ЛКМ</kbd></dt><dd>бросок; удерживай, чтобы бросить сильнее</dd>
-  <dt><kbd>Пробел</kbd></dt><dd>прыжок, в воздухе ещё один</dd><dt><kbd>ПКМ</kbd><kbd>Q</kbd></dt><dd>отбить снежок обратно</dd>
-  <dt><kbd>Shift</kbd></dt><dd>рывок: на миг ты неуязвим</dd><dt><kbd>C</kbd></dt><dd>подкат под снежками, заодно лепит новые</dd>
-  <dt><kbd>R</kbd></dt><dd>слепить снежки</dd><dt><kbd>Esc</kbd><kbd>M</kbd></dt><dd>пауза и звук</dd></dl>
-  <h3>Паркур</h3><p>Прыгни вдоль стены, и побежишь по ней. Пробел оттолкнёт от стены. Лицом к краю крыши герой подтянется сам. Батуты закидывают наверх, за трос можно схватиться в прыжке.</p>
+  <dt><kbd data-b="KeyW"></kbd><kbd data-b="KeyA"></kbd><kbd data-b="KeyS"></kbd><kbd data-b="KeyD"></kbd></dt><dd>бег</dd><dt><kbd data-b="Fire"></kbd></dt><dd>бросок; удерживай, чтобы бросить сильнее</dd>
+  <dt><kbd data-b="Space"></kbd></dt><dd>прыжок, в воздухе ещё один</dd><dt><kbd data-b="Parry"></kbd><kbd data-b="KeyQ"></kbd></dt><dd>отбить снежок обратно</dd>
+  <dt><kbd data-b="ShiftLeft"></kbd></dt><dd>рывок: на миг ты неуязвим</dd><dt><kbd data-b="KeyC"></kbd></dt><dd>подкат под снежками, заодно лепит новые</dd>
+  <dt><kbd data-b="KeyR"></kbd></dt><dd>слепить снежки</dd><dt><kbd>Esc</kbd><kbd data-b="KeyM"></kbd></dt><dd>пауза и звук</dd></dl>
+  <h3>Паркур</h3><p>Прыгни вдоль стены, и побежишь по ней. Прыжок оттолкнёт от стены. Лицом к краю крыши герой подтянется сам. Батуты закидывают наверх, за трос можно схватиться в прыжке.</p>
   <h3>Очки</h3><p>Рывок впритык к летящему снежку замедляет время. По сети он сразу перезаряжается. За броски в полёте, со стены и с троса дают больше, а серия попаданий растит множитель.</p></section>
 <section id="s-pause" hidden><h2 id="pauseTitle"></h2><p id="pauseText" style="margin-bottom:22px"></p><div class="list"><button id="resume" data-focus>Продолжить</button><button id="restart"></button><button data-go="settings">Настройки</button><button data-go="help">Как играть</button><button id="quit"></button></div></section>
 <section id="s-over" hidden><h2 id="rtitle"></h2><p id="rlead"></p><table id="rtable"></table><div id="stats"></div><div class="bar" style="margin-top:0"><button class="go" id="again" data-focus>Ещё раз</button><button class="alt" id="leave"></button></div></section>

@@ -1,6 +1,6 @@
 // Комната по WebRTC (PeerJS). Звезда: хозяин пересылает сообщения остальным.
 import { Peer } from 'peerjs';
-const PREFIX = 'snezhki-na-kryshah-', ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', MAX = 6, VERSION = 2;
+const PREFIX = 'snezhki-na-kryshah-', ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', MAX = 6, VERSION = 3;
 const RELAY = new Set(['s', 't', 'x', 'r', 'dn', 'pt']); // остальное от гостей слышит только хозяин
 export const net = { on: false, host: false, id: 'me', code: '', players: new Map(), handler: () => {}, onRoster: () => {}, onClosed: () => {} };
 let peer = null, conns = new Map(), nextId = 1, beat = 0;
