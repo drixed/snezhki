@@ -13,7 +13,7 @@ export function initMenu(api) {
   const link = () => (location.protocol.startsWith('http') ? location.origin + location.pathname : SITE) + '#' + net.code;
   const backOf = {}; let waiting = null, swallow = false;
   const show = (name, from) => {
-    if (from !== undefined) backOf[name] = from; if (waiting) stopWait(); current = name; $('#ui').hidden = false; $('#ui').dataset.screen = name; for (const s of $$('#ui section')) s.hidden = s.id !== 's-' + name;
+    if (from !== undefined) backOf[name] = from; if (waiting) stopWait(); current = name; watch(name === 'friends'); $('#ui').hidden = false; $('#ui').dataset.screen = name; for (const s of $$('#ui section')) s.hidden = s.id !== 's-' + name;
     if (name === 'pause') { $('#pauseTitle').textContent = net.on ? 'Игра идёт' : 'Пауза'; $('#pauseText').textContent = net.on ? 'Друзья не ждут: пока открыто меню, в тебя могут попасть.' : 'Снежки замерли в воздухе.'; $('#restart').hidden = net.on && !net.host; $('#restart').textContent = net.on ? 'Вернуть всех в комнату' : 'Начать заново'; $('#quit').textContent = net.on ? 'Выйти из комнаты' : 'В главное меню'; }
     if (name === 'maps') api.showMap(cfg.map); if (name === 'lobby') lobby(); sync(); $(`#s-${name} [data-focus]`)?.focus({ preventScroll: true });
   };
@@ -29,6 +29,7 @@ export function initMenu(api) {
   const seg = (box, get, set) => { for (const b of box.children) b.onclick = () => { set(b.dataset.v); sync(); }; box.sync = off => { for (const b of box.children) { b.setAttribute('aria-pressed', b.dataset.v == get()); b.disabled = !!off; } }; };
   seg($('#diff'), () => cfg.diff, v => { cfg.diff = +v; save(); });
   seg($('#ldiff'), () => api.match().diff, v => api.setMatch({ diff: +v })); seg($('#ltype'), () => api.match().type, v => api.setMatch({ type: v }));
+  const TYPE_NAME = { free: 'свободно', pvp: 'на счёт', coop: 'против ботов' };
   const TYPE_TEXT = { free: 'Только вы, без ботов и без конца: паркур и снежки сколько хочется. Закидали? Вернёшься через 3 секунды.', coop: 'Вместе отбиваетесь от волн ботов. Кого закидали, тот вернётся на следующей волне.', pvp: 'Без ботов, каждый сам за себя. Побеждает тот, кто первым слепит из друзей 10 снеговиков.' };
 
   // персонаж
@@ -64,13 +65,23 @@ export function initMenu(api) {
   // комната
   const status = (s, err) => { const e = $('#netmsg'); e.textContent = s; e.classList.toggle('err', !!err); };
   async function net_(fn, wait) { if (busy) return; if (!cfg.name.trim()) { cfg.name = 'Игрок ' + (10 + Math.random() * 90 | 0); save(); sync(); } busy = true; api.initAudio(); status(wait); try { await fn(); status(''); if (current === 'friends') show('lobby'); } catch (e) { status(e.message, true); sfx.empty(); } busy = false; }
+  let unwatch = null, drawn = '';
+  function watch(on) { if (on === !!unwatch) return; if (on) { drawn = ''; unwatch = api.watchRooms(drawRooms); } else { unwatch(); unwatch = null; } }
+  function drawRooms({ rooms, busy: wait, error }) {
+    $('#roomsmsg').textContent = error || (rooms.length ? '' : wait ? 'Ищем комнаты…' : 'Сейчас открытых комнат нет. Создай свою, и другие увидят её здесь.');
+    rooms = rooms.filter(r => MAPS[r.map]).sort((a, b) => (a.n >= a.max) - (b.n >= b.max) || b.n - a.n || a.code.localeCompare(b.code)); const k = JSON.stringify(rooms); if (k === drawn) return; drawn = k;
+    const had = document.activeElement?.dataset?.code;
+    $('#rooms').replaceChildren(...rooms.map(r => { const b = el('button', 'room'), t = el('span', 'rn', r.name), n = el('b', '', `${r.n} из ${r.max}`), d = el('span', 'rd', [MAPS[r.map].name, TYPE_NAME[r.type], r.play ? 'идёт игра' : 'ждут начала'].join(', ')); b.type = 'button'; b.dataset.code = r.code; b.disabled = r.n >= r.max; b.append(t, n, d); b.onclick = () => net_(() => api.join(r.code), `Заходим к игроку ${r.name}…`); return b; }));
+    if (had) $(`#rooms [data-code="${had}"]`)?.focus({ preventScroll: true });
+  }
+  $('#listed').onchange = e => { cfg.listed = e.target.checked; save(); api.setListed(cfg.listed); toast(cfg.listed ? 'Комната видна всем в списке' : 'Комната скрыта, войти можно по коду или ссылке'); };
   $('#create').onclick = () => net_(api.create, 'Открываем комнату…');
   const join = () => { const c = $('#code').value.trim().toUpperCase().split('#').pop(); if (!/^[A-Z0-9]{5}$/.test(c)) return status('Код состоит из пяти букв и цифр', true); net_(() => api.join(c), 'Стучимся в комнату…'); };
   $('#joinForm').onsubmit = e => { e.preventDefault(); join(); };
   const share = coarse && navigator.share; if (share) $('#copy').textContent = 'Отправить ссылку';
   $('#copy').onclick = async () => { if (share) try { return await navigator.share({ title: 'Снежки на крышах', text: 'Заходи играть в снежки', url: link() }); } catch (e) { if (e.name === 'AbortError') return; } try { await navigator.clipboard.writeText(link()); toast('Ссылка скопирована, отправь её друзьям'); } catch { const i = $('#link'); i.focus(); i.select(); toast('Скопируй выделенную ссылку'); } };
   function lobby() {
-    if (!net.on) return; const m = api.match(), h = net.host; $('#lcode').textContent = net.code; $('#link').value = link();
+    if (!net.on) return; const m = api.match(), h = net.host; $('#lcode').textContent = net.code; $('#link').value = link(); $('#listedrow').hidden = !h; $('#listed').checked = cfg.listed;
     $('#plist').replaceChildren(...[...net.players].map(([id, p]) => { const li = el('li'), d = el('i'); d.style.background = css(p.coat); d.style.borderColor = css(p.hat); li.append(d, el('span', '', p.name)); if (id === 'h') li.append(el('em', '', 'хозяин')); if (id === net.id) li.append(el('em', '', 'ты')); return li; }));
     const n = net.players.size, wait = h && n < 2; $('#lstart').hidden = !h; $('#lstart').disabled = wait && m.type === 'pvp'; $('#lwait').textContent = !h ? 'Карту и режим выбирает хозяин. Ждём старта.' : n < 2 ? 'Отправь ссылку друзьям. Они появятся здесь сами.' : ''; $('#typetext').textContent = TYPE_TEXT[m.type]; $('#ldiffrow').hidden = m.type !== 'coop';
     if (current === 'lobby' && !api.playing()) api.showMap(m.map); for (const b of ['#ltype', '#ldiff', '#lmaps']) $(b).sync?.(!h);

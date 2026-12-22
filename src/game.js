@@ -3,14 +3,14 @@ import * as W from './world.js';
 import { MAPS, loadMap, spinners } from './maps.js';
 import { makeKid, animate, makeSnowman, Scarf, ballGeo, ballMat } from './kid.js';
 import { initAudio, sfx, setVolume, toggleMute, setMusic } from './audio.js';
-import { net, send, sendTo, leave, createRoom, joinRoom } from './net.js';
+import { net, send, sendTo, leave, createRoom, joinRoom, setListed, watchRooms } from './net.js';
 import { initMenu } from './menu.js';
 import { defaults, actionOf, label } from './keys.js';
 import { touch, coarse, initTouch, setTouch, resetTouch, fullscreen } from './touch.js';
 
 const $ = id => document.getElementById(id), V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const rnd = (a, b) => a + Math.random() * (b - a), clamp = THREE.MathUtils.clamp, UP = V(0, 1, 0), r2 = v => Math.round(v * 100) / 100;
-const cfg = Object.assign({ sens: 1, vol: 0.6, music: true, fov: 68, high: !coarse, invert: false, name: '', coat: 0xffc23d, hat: 0xe23b35, map: 0, diff: 1, best: {} }, (() => { try { return JSON.parse(localStorage.getItem('snow_cfg')); } catch { return null; } })());
+const cfg = Object.assign({ sens: 1, vol: 0.6, music: true, fov: 68, high: !coarse, invert: false, name: '', coat: 0xffc23d, hat: 0xe23b35, map: 0, diff: 1, listed: true, best: {} }, (() => { try { return JSON.parse(localStorage.getItem('snow_cfg')); } catch { return null; } })());
 cfg.map = MAPS[cfg.map] ? cfg.map : 0; cfg.binds = { ...defaults(), ...cfg.binds };
 const save = () => { try { localStorage.setItem('snow_cfg', JSON.stringify(cfg)); } catch { /* хранилище недоступно */ } };
 
@@ -498,6 +498,7 @@ net.onRoster = m => {
   if (net.host && m.join) { sendTo(m.join, { k: 'set', ...wire() }); if (mode === 'play') sendTo(m.join, { k: 'start', ...wire(), wave, frags, picks: picks.map(p => [p.type, p.r]) }); }
   menu.lobby();
 };
+net.info = () => ({ map: match.map, type: match.type, play: mode === 'play' });
 net.onClosed = why => { syncRemotes(); toMenu('friends'); menu.toast(why); };
 document.addEventListener('pointerlockchange', () => { if (document.pointerLockElement) { everLocked = true; noLock = false; } else if (mode === 'play') pause(); });
 addEventListener('blur', () => { if (mode === 'play') { document.exitPointerLock?.(); pause(); } });
@@ -539,13 +540,13 @@ const menu = initMenu({
   again: () => net.on ? (net.host && send({ k: 'lobby' }), toLobby()) : begin(match), resume, toMenu,
   pickMap(i) { if (net.on) match.map = i; else { cfg.map = i; save(); } setMap(i); if (net.host) send({ k: 'set', ...wire() }); },
   setMatch(o) { Object.assign(match, o); if (net.host) send({ k: 'set', ...wire() }); }, showMap: setMap,
-  async create() { const c = await createRoom(cfg); match = { type: 'free', map: cfg.map, diff: cfg.diff }; syncRemotes(); return c; }, async join(code) { await joinRoom(code, cfg); syncRemotes(); },
+  async create() { const c = await createRoom(cfg); match = { type: 'free', map: cfg.map, diff: cfg.diff }; syncRemotes(); setListed(cfg.listed); return c; }, setListed, watchRooms, async join(code) { await joinRoom(code, cfg); syncRemotes(); },
   leaveRoom() { leave(); syncRemotes(); toMenu('friends'); }, startNet() { send({ k: 'start', ...wire() }); begin({ ...match }); },
   restyle, apply() { setVolume(cfg.vol); quality(); }, playing: () => mode === 'play' || mode === 'pause',
 });
 const mCam = { p: V(0, 12, 30), q: new THREE.Quaternion() }; const dummy = new THREE.PerspectiveCamera();
 function menuCamera(dt) {
-  const i = net.on ? match.map : cfg.map, [hx, hz] = MAPS[i].hero, scr = menu.current, fly = scr === 'maps', wide = innerWidth / innerHeight, n = remotes.size;
+  const i = net.on ? match.map : cfg.map, [hx, hz] = MAPS[i].hero, scr = menu.current, fly = scr === 'maps' || scr === 'friends', wide = innerWidth / innerHeight, n = remotes.size;
   P.pos.set(hx, 0, hz); P.vel.set(0, 0, 0); P.mode = 'run'; P.grounded = true; P.charge = -1; P.parry = P.reload = P.inv = P.iframe = 0; P.face = (scr === 'hero' ? heroTurn : 0) - 0.18 + Math.sin(t * 0.5) * 0.06;
   let k = 0; for (const r of remotes.values()) { k++; r.alive = true; r.vel.set(0, 0, 0); r.to.set(hx + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 1.15, 0, hz - 0.25 * k); r.age = 0; r.face = 0; r.mode = 'run'; r.grounded = true; r.charge = -1; r.fl = 3; }
   if (fly) { const a = t * 0.08 + 1.1; dummy.position.set(Math.cos(a) * 34, 17, Math.sin(a) * 34); dummy.lookAt(0, 1, 0); }

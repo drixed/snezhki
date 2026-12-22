@@ -80,6 +80,12 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--amber);outline-
 input[type=text]{font:inherit;font-size:20px;color:var(--snow);background:#17173acc;border:2px solid #ffffff40;border-radius:10px;padding:10px 14px;width:240px;user-select:text;-webkit-user-select:text}
 input::placeholder{color:#b9bfe2}
 #code{text-transform:uppercase;letter-spacing:.14em;width:170px}#code::placeholder{text-transform:none;letter-spacing:0}
+#s-friends .cols{display:grid;grid-template-columns:minmax(0,430px) minmax(0,440px);gap:clamp(24px,5vw,72px);width:100%;align-items:start}
+#roomsbox{background:#17173ad9;border-radius:14px;padding:18px;min-height:200px}#roomsbox h3{margin-top:0;font-size:22px}
+#rooms{display:grid;gap:8px;max-height:46vh;overflow:auto;padding:3px;margin:-3px}#roomsmsg:empty{display:none}
+.room{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 14px;padding:11px 16px;border-radius:10px;background:#ffffff1f;transition:background .15s}.room:hover:not(:disabled){background:#ffffff38}.room:disabled{opacity:.5}
+.rn{font-size:20px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.room b{color:var(--amber);font-size:18px}.rd{grid-column:1/-1;font-size:15px;color:#d6daf5}
+#listedrow{display:flex;align-items:center;gap:10px;font-size:17px}
 #joinForm{display:flex;gap:10px;flex-wrap:wrap}
 #netmsg{min-height:26px;margin-top:14px;color:var(--amber)}#netmsg.err{color:#ff9d94}
 #lcode{font-size:clamp(48px,8vh,78px);line-height:1;font-weight:700;letter-spacing:.08em;color:var(--amber);user-select:text;-webkit-user-select:text}
@@ -103,6 +109,7 @@ kbd{font:inherit;font-weight:700;font-size:16px;min-width:34px;text-align:center
 #rlead{margin-bottom:12px}
 #toast{position:fixed;left:50%;bottom:34px;transform:translate(-50%,24px);opacity:0;background:var(--snow);color:var(--ink);font-size:18px;padding:11px 20px;border-radius:10px;transition:.25s;pointer-events:none}#toast.on{opacity:1;transform:translate(-50%,0)}
 #load{position:fixed;inset:0;display:grid;place-items:center;background:var(--ink);font-size:26px}
+@media(max-width:680px){#s-friends .cols{grid-template-columns:minmax(0,1fr)}#rooms{max-height:none}#roomsbox{min-height:0}}
 @media(max-width:820px){.keys{grid-template-columns:auto 1fr}.card .cd2{display:none}.cn{font-size:18px;padding-bottom:10px}label.set{grid-template-columns:180px 1fr 50px;column-gap:12px}}
 /* телефон */
 #touch,#turn,.tonly{display:none}
@@ -158,13 +165,14 @@ body.touch #top{top:14px;font-size:17px}body.touch #boss{width:34vw}body.touch #
   <button data-go="maps" data-focus>Играть</button><button data-go="friends">Играть с друзьями</button><button data-go="hero">Персонаж</button><button data-go="settings">Настройки</button><button data-go="help">Как играть</button></div></section>
 <section id="s-maps" hidden><button class="back">Назад</button><h2>Где играем?</h2><div class="maps" id="maps"></div>
   <div class="bar"><div class="seg" id="diff" role="group" aria-label="Сложность"><button type="button" data-v="0">Легко</button><button type="button" data-v="1">Нормально</button><button type="button" data-v="2">Жёстко</button></div><button class="go" id="start" data-focus>Начать</button></div></section>
-<section id="s-friends" hidden><button class="back">Назад</button><h2>С друзьями</h2><p>До шести человек, у каждого свой компьютер или телефон. Ничего устанавливать не нужно.</p>
+<section id="s-friends" hidden><button class="back">Назад</button><h2>С друзьями</h2><div class="cols"><div><p>До шести человек, у каждого свой компьютер или телефон. Ничего устанавливать не нужно.</p>
   <h3><label for="fname">Как тебя зовут</label></h3><input type="text" id="fname" class="name" maxlength="14" placeholder="Имя" autocomplete="off">
   <h3>Позвать к себе</h3><button class="go" id="create" data-focus>Создать комнату</button>
-  <h3><label for="code">Войти к другу</label></h3><form id="joinForm"><input type="text" id="code" maxlength="80" placeholder="Код комнаты" autocomplete="off" spellcheck="false"><button class="alt" id="joinBtn">Войти</button></form>
-  <p id="netmsg" role="status"></p></section>
+  <h3><label for="code">Войти по коду</label></h3><form id="joinForm"><input type="text" id="code" maxlength="80" placeholder="Код комнаты" autocomplete="off" spellcheck="false"><button class="alt" id="joinBtn">Войти</button></form>
+  <p id="netmsg" role="status"></p></div>
+  <div id="roomsbox"><h3>Открытые комнаты</h3><div id="rooms"></div><p id="roomsmsg" role="status"></p></div></div></section>
 <section id="s-lobby" hidden><button class="back">Выйти из комнаты</button><div id="lcode"></div>
-  <div class="bar" style="margin:10px 0 6px;gap:10px"><button class="alt" id="copy">Скопировать ссылку</button><input type="text" id="link" readonly aria-label="Ссылка на комнату"></div>
+  <div class="bar" style="margin:10px 0 6px;gap:10px"><button class="alt" id="copy">Скопировать ссылку</button><input type="text" id="link" readonly aria-label="Ссылка на комнату"><label id="listedrow"><input type="checkbox" id="listed">Видна всем в списке комнат</label></div>
   <h3>В комнате</h3><ul id="plist"></ul>
   <h3>Режим</h3><div class="seg" id="ltype" role="group" aria-label="Режим"><button type="button" data-v="free">Свободно</button><button type="button" data-v="pvp">На счёт</button><button type="button" data-v="coop">Против ботов</button></div><p id="typetext"></p>
   <h3>Карта</h3><div class="maps" id="lmaps"></div><div id="ldiffrow"><h3>Сложность</h3><div class="seg" id="ldiff" role="group" aria-label="Сложность"><button type="button" data-v="0">Легко</button><button type="button" data-v="1">Нормально</button><button type="button" data-v="2">Жёстко</button></div></div>
